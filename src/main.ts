@@ -11,8 +11,9 @@ import { inventory } from "./program/intake.js";
 import { assembleBoard, boardDiff } from "./signs/boards.js";
 import { compareLanguages } from "./signs/localized.js";
 import { publishBoard, verifyBoard } from "./signs/edition.js";
-import { bundledDigest, selectedOrigins } from "./signs/distribution.js";
+import { bundledDigest, selectedOrigins, DISPLAY_HANDOFF_BUDGET } from "./signs/distribution.js";
 import { editorHistory, issueRegister, routeHistory, shutdownReport } from "./signs/reports.js";
+import { segmentLanguageResults } from "./signs/segments.js";
 
 const HELP = [
   "inventory CHUNK ID=PATH...",
@@ -23,13 +24,14 @@ const HELP = [
   "stream-diff CHUNK LIMIT BEFORE AFTER",
   "area-diff CHUNK AREA LIMIT BEFORE... -- AFTER...",
   "board CHUNK AREA VERSION FROM TO LOCALES SOURCE...",
+  "segments CHUNK AREA VERSION FROM TO LOCALES SOURCE...",
   "explain CHUNK AREA VERSION FROM TO DISPLAY LOCALE SOURCE...",
   "overlaps CHUNK AREA VERSION FROM TO LIMIT SOURCE...",
   "handoff CHUNK AREA OLD NEW SOURCE...",
   "save CHUNK AREA VERSION FROM TO LOCALES RECEIPT SOURCE...",
   "verify CHUNK RECEIPT SOURCE...",
   "origins CHUNK RECEIPT LIMIT SOURCE...",
-  "bundle CHUNK AREA VERSION FROM TO LOCALE BYTES SOURCE...",
+  "bundle CHUNK AREA VERSION FROM TO LOCALE [BYTES] SOURCE...",
   "diff CHUNK AREA VERSION FROM TO LOCALES BEFORE... -- AFTER...",
   "routes CHUNK AREA SOURCE...",
   "editors CHUNK AREA DISPLAY LOCALE SOURCE...",
@@ -137,9 +139,28 @@ export async function command(args: string[]) {
   if (verb === "handoff") {
     return routeHandoff(await source(fields.slice(3)), id(fields[0]), numeric(fields[1], 1, 65535), numeric(fields[2], 1, 65535));
   }
+  if (verb === "segments") {
+    const list = languages(get(fields, 4));
+    const data = await source(fields.slice(5));
+    return segmentLanguageResults(data, ...request(fields), list);
+  }
   if (verb === "board" || verb === "save" || verb === "bundle") {
     const list = languages(get(fields, 4));
-    const data = await source(fields.slice(verb === "board" ? 5 : 6));
+    let bundleBudget = DISPLAY_HANDOFF_BUDGET;
+    let sourceStart = verb === "board" ? 5 : 6;
+    if (verb === "bundle") {
+      // BYTES is optional; a pure-digit sixth field is the explicit 2 MiB-class cap,
+      // otherwise the first source argument starts right after LOCALE and the
+      // canonical 2 MiB single-language handoff budget applies.
+      const bytesField = fields[5];
+      if (bytesField !== undefined && /^(0|[1-9][0-9]{0,8})$/.test(bytesField)) {
+        bundleBudget = numeric(bytesField, 1, 8 * 1024 * 1024);
+        sourceStart = 6;
+      } else {
+        sourceStart = 5;
+      }
+    }
+    const data = await source(fields.slice(sourceStart));
     const board = assembleBoard(data, ...request(fields), list);
     if (verb === "board") {
       return board;
@@ -148,7 +169,7 @@ export async function command(args: string[]) {
       if (list.length !== 1) {
         throw new RangeError("bundle needs one language");
       }
-      return bundledDigest(board, list[0], numeric(fields[5], 1, 8 * 1024 * 1024));
+      return bundledDigest(board, list[0], bundleBudget);
     }
     const release = publishBoard(board);
     if (!release) {

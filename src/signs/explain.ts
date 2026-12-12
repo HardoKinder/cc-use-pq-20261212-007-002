@@ -1,6 +1,6 @@
 import { id, integer, type Locale, type Proof } from "../program/events.js";
 import { type Program, origins, typed } from "../program/intake.js";
-import { localeReview } from "./localized.js";
+import { chooseLanguage } from "./localized.js";
 import { routeSchedule } from "./calendar.js";
 
 export function explainDisplay(program: Program, area: string, version: number, from: number, to: number,
@@ -13,10 +13,10 @@ export function explainDisplay(program: Program, area: string, version: number, 
     return { display, found: false as const, area, version, locale, issues: schedule.notices,
       blocks: blocked, known: typed(program, area, "event").filter(row => row.record.display === display).map(row => row.record.revision) };
   }
-  const native = localeReview(program, item.record, locale);
-  const fallback = native.status === "pending" && native.locale !== "zh"
-    ? localeReview(program, item.record, "zh") : null;
-  const rendered = native.status === "approved" ? native : fallback?.status === "approved" ? fallback : null;
+  const choice = chooseLanguage(program, item.record, locale);
+  const native = choice.found;
+  const fallback = choice.fallback;
+  const rendered = choice.rendered;
   return { display, found: true as const, area, version, locale, item: item.record,
     requested: native, fallback, publicText: rendered?.text ?? null,
     signLanguage: rendered?.locale ?? null,

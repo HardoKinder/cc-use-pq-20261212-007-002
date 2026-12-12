@@ -1,7 +1,7 @@
 import { type Locale, type Proof, cleanText, integer } from "../program/events.js";
 import { origins, type Program } from "../program/intake.js";
 import { routeSchedule } from "./calendar.js";
-import { localeReview } from "./localized.js";
+import { chooseLanguage } from "./localized.js";
 
 export type PublicNotice = {
   display: string;
@@ -45,9 +45,7 @@ export function assembleBoard(data: Program, area: string, version: number, firs
   for (const item of schedule.events) {
     const { display, revision, stop, start, end } = item.record;
     for (const requested of chosen) {
-      const found = localeReview(data, item.record, requested);
-      const fallback = requested !== "zh" && found.status === "pending" ? localeReview(data, item.record, "zh") : null;
-      const rendered = found.status === "approved" ? found : fallback?.status === "approved" ? fallback : null;
+      const { found, fallback, rendered } = chooseLanguage(data, item.record, requested);
       if (!rendered?.text) {
         result.unavailable.push({ display, revision, language: requested, cause: "caption " + found.status,
           proofs: origins([...item.origins, ...found.origins, ...fallback?.origins ?? []]) });

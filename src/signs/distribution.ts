@@ -4,6 +4,9 @@ import { type Board } from "./boards.js";
 import { readEdition } from "./edition.js";
 import { hash } from "../stream/framing.js";
 
+/** Single-language display handoff budget: exactly 2 MiB of actual UTF-8 bytes. */
+export const DISPLAY_HANDOFF_BUDGET = 2 * 1024 * 1024;
+
 export function selectedOrigins(data: Program, input: unknown, limit: number) {
   const selected = readEdition(input);
   integer(limit, 1, 200, "proof row limit");
@@ -50,7 +53,7 @@ export function publishBundle(board: Board, budget: number, lang: Locale) {
     omitted, unavailable: failures.map(row => row.display), issues: board.issues, allotted: budget };
 }
 
-export function bundledDigest(board: Board, lang: Locale, cap: number) {
+export function bundledDigest(board: Board, lang: Locale, cap: number = DISPLAY_HANDOFF_BUDGET) {
   const packet = publishBundle(board, cap, lang);
   const bytes = Buffer.from(packet.displayable.map(row => JSON.stringify(row)).join("\n") + (packet.displayable.length ? "\n" : ""));
   if (bytes.length !== packet.bytes) {
